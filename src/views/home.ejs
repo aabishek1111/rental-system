@@ -1,0 +1,57 @@
+<%- include('partials/head', { title: 'Home' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main>
+  <section class="hero">
+    <div class="pill-row">
+      <span class="tag">Secure by design</span>
+      <span class="tag">Kathmandu Valley youth</span>
+      <span class="tag">Port 5000</span>
+    </div>
+    <h1>Find trusted rooms and agents with built-in security.</h1>
+    <p class="muted">Search verified listings, message agents, and manage bookings with encryption, RBAC, and auditability baked in.</p>
+    <div class="pill-row">
+      <a class="btn" href="/login">Get started</a>
+      <a class="btn ghost" href="/dashboard">Go to dashboard</a>
+    </div>
+  </section>
+
+  <section style="margin-top: 24px;" class="grid grid-2">
+    <div class="card">
+      <h3>For tenants</h3>
+      <p class="muted">Advanced filters (location, price, type, amenities, campus proximity), real-time availability, chat with verified agents, and digital agreements.</p>
+      <div class="pill-row">
+        <span class="tag">Roommate matching</span>
+        <span class="tag">Favorites</span>
+        <span class="tag">Saved searches</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>For agents</h3>
+      <p class="muted">ID verification, listing publishing, payment tracking, and calendar-based availability controls.</p>
+      <div class="pill-row">
+        <span class="tag">ID check</span>
+        <span class="tag">Media-rich listings</span>
+        <span class="tag">Utilities schedule</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Security-first</h3>
+      <p class="muted">MFA-ready, JWT cookies, rate-limit ready, and audit logging hooks to protect identities and payments.</p>
+      <div class="pill-row">
+        <span class="tag">RBAC</span>
+        <span class="tag">Encryption-ready</span>
+        <span class="tag">Audit trails</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Kathmandu context</h3>
+      <p class="muted">Landmark-aware search, transport proximity, and utility timing (water/electricity) captured per listing.</p>
+      <div class="pill-row">
+        <span class="tag">Landmarks</span>
+        <span class="tag">Safety hints</span>
+        <span class="tag">Utility windows</span>
+      </div>
+    </div>
+  </section>
+</main>
+<%- include('partials/footer') %>

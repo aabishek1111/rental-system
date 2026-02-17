@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page">
+  <h2>Find Agents</h2>
+  <p class="muted">Search agents by ID, name, or email to start a conversation.</p>
+
+  <div class="card">
+    <form id="searchForm">
+      <label>Search by User ID, Name, or Email</label>
+      <div style="display: flex; gap: 8px;">
+        <input type="text" id="searchInput" name="search" placeholder="e.g. 2 or john@test.com" style="flex:1;" />
+        <button class="btn" type="submit">Search</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="usersMsg" class="muted" style="margin: 8px 0;"></div>
+  <div id="usersContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 16px;"></div>
+</div>
+
+<script>
+async function loadUsers(search = '') {
+  const usersContainer = document.getElementById('usersContainer');
+  const usersMsg = document.getElementById('usersMsg');
+  usersContainer.innerHTML = '';
+  usersMsg.textContent = 'Loading...';
+
+  try {
+    const query = search ? `?search=${encodeURIComponent(search)}` : '';
+    const res = await fetch(`/api/users${query}`, { credentials: 'include' });
+    if (res.status === 401) {
+      usersMsg.textContent = 'Please log in first';
+      return;
+    }
+    const body = await res.json();
+    usersMsg.textContent = '';
+    if (!body.users || !body.users.length) {
+      usersMsg.textContent = 'No users found. Try a different search.';
+      return;
+    }
+    body.users.forEach(user => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const agentBadge = user.role === 'agent' ? ` <span class="pill" style="background:#4CAF50; color:white;">Agent</span>` : '';
+      const verifiedBadge = user.agent_status === 'verified' ? ` <span class="pill" style="background:#2196F3; color:white;">✓ Verified</span>` : '';
+      card.innerHTML = `
+        <h3>${user.name} <span style="color:#999; font-size:14px;">#${user.id}</span></h3>
+        <p class="muted">${user.email}</p>
+        <div class="pill-row">
+          <span class="pill">${user.role}</span>
+          ${agentBadge}
+          ${verifiedBadge}
+        </div>
+        ${user.phone ? `<p class="muted"><strong>Phone:</strong> ${user.phone}</p>` : ''}
+        <button class="btn" data-user-id="${user.id}" data-user-name="${user.name}" style="margin-top: 8px; width: 100%;">Start Conversation</button>
+      `;
+      usersContainer.appendChild(card);
+    });
+  } catch (err) {
+    usersMsg.textContent = 'Error: ' + err.message;
+  }
+}
+
+document.getElementById('searchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const search = document.getElementById('searchInput').value.trim();
+  loadUsers(search);
+});
+
+document.getElementById('usersContainer').addEventListener('click', async (e) => {
+  const btn = e.target;
+  if (btn.getAttribute('data-user-id')) {
+    const userId = btn.getAttribute('data-user-id');
+    const userName = btn.getAttribute('data-user-name');
+    try {
+      const res = await fetch(`/api/messages/conversations/with/${userId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ subject: `Chat with ${userName}` })
+      });
+      const body = await res.json();
+      if (res.ok) {
+        alert('Conversation started!');
+        window.location = `/conversation?id=${body.conversation_id}`;
+      } else {
+        alert(body.message || 'Failed to start conversation');
+      }
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  }
+});
+
+loadUsers();
+</script>{% endblock %}

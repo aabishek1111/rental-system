@@ -1,0 +1,163 @@
+<%- include('partials/head', { title: 'Find Agents' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main class="page">
+  <div class="hero">
+    <h1>Find Verified Agents</h1>
+    <p>Connect with verified property agents in Kathmandu Valley</p>
+  </div>
+
+  <div class="card" style="margin-bottom: 20px;">
+    <h3>Search Agents</h3>
+    <form id="searchForm" style="display: flex; gap: 12px; align-items: flex-end;">
+      <div style="flex: 1;">
+        <label>Search by name or email</label>
+        <input name="search" placeholder="Enter agent name or email" />
+      </div>
+      <button class="btn" type="submit">Search</button>
+      <button class="btn ghost" type="button" onclick="loadAgents()">Show All</button>
+    </form>
+  </div>
+
+  <div id="agentsMsg" class="muted" style="margin-bottom: 16px;"></div>
+  <div id="agentsContainer" class="grid" style="gap: 20px;"></div>
+</main>
+
+<script>
+  async function loadAgents(searchTerm = '') {
+    const agentsContainer = document.getElementById('agentsContainer');
+    const agentsMsg = document.getElementById('agentsMsg');
+    agentsMsg.textContent = 'Loading agents...';
+    agentsContainer.innerHTML = '';
+    
+    try {
+      const query = searchTerm ? `?search=${encodeURIComponent(searchTerm)}` : '';
+      const res = await fetch('/api/agents/verified' + query, { credentials: 'include' });
+      
+      if (!res.ok) {
+        throw new Error('Failed to load agents');
+      }
+      
+      const body = await res.json();
+      agentsMsg.textContent = '';
+      
+      if (!body.agents || body.agents.length === 0) {
+        agentsMsg.textContent = searchTerm ? 'No agents found matching your search.' : 'No verified agents available.';
+        return;
+      }
+      
+      body.agents.forEach(agent => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        
+        const verifiedDate = agent.agent_verified_at ? new Date(agent.agent_verified_at).toLocaleDateString() : 'N/A';
+        const listingsCount = agent.listings_count || 0;
+        
+        card.innerHTML = `
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+            <h3 style="margin: 0;">${agent.name}</h3>
+            <span class="pill">✓ Verified</span>
+          </div>
+          <p class="muted" style="margin-bottom: 8px;">📧 ${agent.email}</p>
+          <div class="pill-row" style="margin-bottom: 12px;">
+            <span class="tag">ID: ${agent.id}</span>
+            <span class="tag">${listingsCount} Listing${listingsCount !== 1 ? 's' : ''}</span>
+            <span class="tag">Verified: ${verifiedDate}</span>
+          </div>
+          <hr style="margin: 12px 0;" />
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;">
+            <button class="btn ghost" onclick="viewAgentListings(${agent.id})">View Listings</button>
+            <button class="btn" onclick="chatWithAgent(${agent.id}, '${agent.name}')">💬 Chat</button>
+          </div>
+          <div id="msgStatus${agent.id}" class="muted" style="margin-top: 8px; font-size: 12px;"></div>
+        `;
+        
+        agentsContainer.appendChild(card);
+      });
+    } catch (err) {
+      agentsMsg.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  const searchForm = document.getElementById('searchForm');
+  searchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const formData = new FormData(searchForm);
+    const searchTerm = formData.get('search');
+    loadAgents(searchTerm);
+  });
+
+  async function viewAgentListings(agentId) {
+    window.location = `/rooms?agent=${agentId}`;
+  }
+
+  async function chatWithAgent(agentId, agentName) {
+    if (!<%= user ? 'true' : 'false' %>) {
+      alert('Please log in to chat with agents');
+      window.location = '/login';
+      return;
+    }
+
+    <% if (user && user.role !== 'tenant') { %>
+      alert('Only tenants can chat with agents');
+      return;
+    <% } %>
+
+    const subject = `General inquiry`;
+    const message = prompt(`Send a message to ${agentName}:`, 'Hi, I would like to inquire about your rental properties.');
+    
+    if (!message) return;
+    
+    const statusDiv = document.getElementById(`msgStatus${agentId}`);
+    statusDiv.textContent = 'Sending...';
+    statusDiv.style.color = '#667eea';
+    
+    try {
+      // Create or get existing conversation
+      const convRes = await fetch('/api/messages/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          agent_id: agentId,
+          tenant_id: <%= user ? user.id : 'null' %>,
+          subject: subject
+        })
+      });
+      
+      if (!convRes.ok) {
+        const errBody = await convRes.json();
+        throw new Error(errBody.message || 'Failed to create conversation');
+      }
+      
+      const convBody = await convRes.json();
+      const conversationId = convBody.conversation_id;
+      
+      // Send message
+      const msgRes = await fetch(`/api/messages/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ body: message })
+      });
+      
+      if (!msgRes.ok) {
+        throw new Error('Failed to send message');
+      }
+      
+      statusDiv.textContent = '✓ Message sent! Check your dashboard for replies.';
+      statusDiv.style.color = '#10b981';
+      
+      setTimeout(() => {
+        statusDiv.textContent = '';
+      }, 5000);
+    } catch (err) {
+      statusDiv.textContent = '✗ Error: ' + err.message;
+      statusDiv.style.color = '#ff4444';
+    }
+  }
+
+  // Load all verified agents on page load
+  loadAgents();
+</script>
+
+<%- include('partials/footer') %>

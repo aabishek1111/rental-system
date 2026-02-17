@@ -1,0 +1,228 @@
+<%- include('partials/head', { title: 'Browse Rooms' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main class="page">
+  <div class="hero">
+    <h1>Browse Available Rooms</h1>
+    <p>Find your perfect room in Kathmandu Valley</p>
+  </div>
+
+  <div class="card" style="margin-bottom: 20px;">
+    <h3>Search Filters</h3>
+    <form id="filterForm" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+      <div>
+        <label>Location</label>
+        <input name="location" placeholder="Kathmandu" />
+      </div>
+      <div>
+        <label>Min Rent</label>
+        <input name="min_rent" type="number" placeholder="5000" />
+      </div>
+      <div>
+        <label>Max Rent</label>
+        <input name="max_rent" type="number" placeholder="20000" />
+      </div>
+      <div>
+        <label>Room Type</label>
+        <select name="room_type">
+          <option value="">All types</option>
+          <option value="single">Single</option>
+          <option value="double">Double</option>
+          <option value="studio">Studio</option>
+          <option value="apartment">Apartment</option>
+        </select>
+      </div>
+      <div>
+        <label>Campus Proximity</label>
+        <input name="campus" placeholder="TU, KU, etc." />
+      </div>
+      <div style="display: flex; align-items: flex-end;">
+        <button class="btn" type="submit" style="width: 100%;">Search</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="listingsMsg" class="muted" style="margin-bottom: 16px;"></div>
+  <div id="listingsContainer" class="grid" style="gap: 20px;"></div>
+</main>
+
+<script>
+  async function loadListings(params = {}) {
+    const listingsContainer = document.getElementById('listingsContainer');
+    const listingsMsg = document.getElementById('listingsMsg');
+    listingsMsg.textContent = 'Loading rooms...';
+    listingsContainer.innerHTML = '';
+    
+    // Check if agent filter is in URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const agentId = urlParams.get('agent');
+    if (agentId) {
+      params.agent_id = agentId;
+    }
+    
+    try {
+      const query = new URLSearchParams(params).toString();
+      const res = await fetch('/api/search/rooms?' + query, { credentials: 'include' });
+      
+      if (!res.ok) {
+        throw new Error('Failed to load rooms');
+      }
+      
+      const body = await res.json();
+      listingsMsg.textContent = '';
+      
+      if (!body.rooms || body.rooms.length === 0) {
+        listingsMsg.textContent = 'No rooms found. Try different filters.';
+        return;
+      }
+      
+      body.rooms.forEach(room => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        
+        let photos = [];
+        try {
+          if (room.photos && typeof room.photos === 'string') {
+            photos = JSON.parse(room.photos);
+          } else if (Array.isArray(room.photos)) {
+            photos = room.photos;
+          }
+        } catch (e) {}
+        
+        const photoHTML = photos.length > 0 
+          ? `<img src="${photos[0]}" onerror="this.src='https://via.placeholder.com/400x200?text=No+Image'" style="width:100%; max-height:200px; object-fit:cover; border-radius:12px; margin-bottom:12px;" />`
+          : '<div style="width:100%; height:200px; background:#f0f0f0; border-radius:12px; margin-bottom:12px; display:flex; align-items:center; justify-content:center; color:#999;">No image</div>';
+        
+        let amenities = [];
+        try {
+          if (room.amenities && typeof room.amenities === 'string') {
+            amenities = JSON.parse(room.amenities);
+          } else if (Array.isArray(room.amenities)) {
+            amenities = room.amenities;
+          }
+        } catch (e) {}
+        
+        card.innerHTML = `
+          ${photoHTML}
+          <h3>${room.name}</h3>
+          <p class="muted" style="margin-bottom: 8px;">${room.property_name || 'Property'} · ${room.location || 'Kathmandu'}</p>
+          <div class="pill-row" style="margin-bottom: 12px;">
+            <span class="pill">Rs ${room.rent}/mo</span>
+            <span class="pill">${room.room_type || 'Room'}</span>
+            <span class="pill">${room.status}</span>
+          </div>
+          ${amenities.length > 0 ? `<div class="pill-row" style="margin-bottom: 8px;">${amenities.map(a => `<span class="tag">${a}</span>`).join('')}</div>` : ''}
+          ${room.campus_proximity ? `<p class="muted" style="font-size:12px;">📍 Campus: ${room.campus_proximity}</p>` : ''}
+          ${room.water_schedule ? `<p class="muted" style="font-size:12px;">💧 Water: ${room.water_schedule}</p>` : ''}
+          ${room.electricity_schedule ? `<p class="muted" style="font-size:12px;">⚡ Electricity: ${room.electricity_schedule}</p>` : ''}
+          <hr style="margin: 12px 0;" />
+          <p class="muted" style="font-size:13px; margin-bottom: 8px;"><strong>Agent:</strong> ${room.agent_name || 'N/A'} ${room.agent_email ? `(${room.agent_email})` : ''}</p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;">
+            <button class="btn ghost" onclick="toggleFavorite(${room.id}, this)">❤ Favorite</button>
+            <button class="btn" onclick="contactAgent(${room.owner_id}, '${room.agent_name || 'Agent'}', '${room.name}', ${room.id})">💬 Contact Agent</button>
+          </div>
+        `;
+        
+        listingsContainer.appendChild(card);
+      });
+    } catch (err) {
+      listingsMsg.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  const filterForm = document.getElementById('filterForm');
+  filterForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const formData = new FormData(filterForm);
+    const params = {};
+    for (let [key, value] of formData.entries()) {
+      if (value) params[key] = value;
+    }
+    loadListings(params);
+  });
+
+  async function toggleFavorite(roomId, btn) {
+    try {
+      const res = await fetch(`/api/rooms/${roomId}/favorite`, { 
+        method: 'POST', 
+        credentials: 'include' 
+      });
+      
+      if (res.status === 401) {
+        alert('Please log in to add favorites');
+        window.location = '/login';
+        return;
+      }
+      
+      if (!res.ok) {
+        throw new Error('Failed to toggle favorite');
+      }
+      
+      const body = await res.json();
+      btn.textContent = body.action === 'added' ? '❤️ Favorited' : '❤ Favorite';
+      btn.style.background = body.action === 'added' ? '#10b981' : '';
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  }
+
+  async function contactAgent(agentId, agentName, roomName, roomId) {
+    if (!<%= user ? 'true' : 'false' %>) {
+      alert('Please log in to contact agents');
+      window.location = '/login';
+      return;
+    }
+
+    <% if (user && user.role !== 'tenant') { %>
+      alert('Only tenants can contact agents about rooms');
+      return;
+    <% } %>
+
+    const subject = `Inquiry about ${roomName}`;
+    const message = prompt(`Send a message to ${agentName} about "${roomName}":`, 'Hi, I am interested in this room. Can we discuss the details?');
+    
+    if (!message) return;
+    
+    try {
+      // Create conversation
+      const convRes = await fetch('/api/messages/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          agent_id: agentId,
+          tenant_id: <%= user ? user.id : 'null' %>,
+          subject: subject
+        })
+      });
+      
+      if (!convRes.ok) {
+        const errBody = await convRes.json();
+        throw new Error(errBody.message || 'Failed to create conversation');
+      }
+      
+      const convBody = await convRes.json();
+      const conversationId = convBody.conversation_id;
+      
+      // Send initial message
+      const msgRes = await fetch(`/api/messages/conversations/${conversationId}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ body: message })
+      });
+      
+      if (!msgRes.ok) {
+        throw new Error('Failed to send message');
+      }
+      
+      alert('Message sent successfully! Check your dashboard to view replies.');
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  }
+
+  // Load all rooms on page load
+  loadListings();
+</script>
+
+<%- include('partials/footer') %>

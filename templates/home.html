@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <p class="pill-row">
+    <span class="pill">Secure by design</span>
+    <span class="pill">Kathmandu Valley</span>
+    <span class="pill">Port 5000</span>
+  </p>
+  <h1>Find trusted rooms and agents with built-in security.</h1>
+  <p class="muted">Search verified listings, message agents, and manage bookings with MFA, rate limits, and auditability.</p>
+  <div class="actions">
+    {% if current_user %}
+      {% if current_user.role == 'tenant' %}
+        <a class="btn" href="/listings">See available places</a>
+        <a class="btn ghost" href="/dashboard">My dashboard</a>
+      {% elif current_user.role == 'agent' %}
+        <a class="btn" href="/dashboard">Manage listings</a>
+        <a class="btn ghost" href="/listings">View all places</a>
+      {% else %}
+        <a class="btn" href="/admin">Admin panel</a>
+        <a class="btn ghost" href="/dashboard">Dashboard</a>
+      {% endif %}
+    {% else %}
+      <a class="btn" href="/login">Get started</a>
+      <a class="btn ghost" href="/listings">Browse places</a>
+    {% endif %}
+  </div>
+</section>
+<div class="grid">
+  <div class="card">
+    <h3>For tenants</h3>
+    <p class="muted">Filters by location, price, room type, amenities, campus proximity; favorites and saved searches.</p>
+  </div>
+  <div class="card">
+    <h3>For agents</h3>
+    <p class="muted">Verified-only publishing, media-rich listings, utility schedules, availability, payments, receipts.</p>
+  </div>
+  <div class="card">
+    <h3>Security</h3>
+    <p class="muted">MFA, rate limiting, audit logs, RBAC, session timeout, basic anti-scraping headers.</p>
+  </div>
+  <div class="card">
+    <h3>Messaging</h3>
+    <p class="muted">Tenant ↔ Agent threads stored server-side; ready for real-time later.</p>
+  </div>
+</div>
+{% endblock %}

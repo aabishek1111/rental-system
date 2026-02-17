@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ title or 'Rental Platform' }}</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Valley Rentals</div>
+    <nav>
+      <a href="/">Home</a>
+      <a href="/listings">Listings</a>
+      {% if current_user %}
+        <a href="/users">Find Agents</a>
+        <a href="/conversation">Messages</a>
+        <a href="/dashboard">Dashboard</a>
+        {% if current_user.role == 'admin' %}
+          <a href="/admin">Admin</a>
+        {% endif %}
+        <span class="pill">{{ current_user.email }}</span>
+        <button data-logout class="ghost">Logout</button>
+      {% else %}
+        <a href="/login">Login</a>
+        <a href="/register">Register</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">
+    <div>Secure rental platform for Kathmandu Valley youth.</div>
+  </footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>

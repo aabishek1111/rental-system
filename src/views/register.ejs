@@ -1,0 +1,76 @@
+<%- include('partials/head', { title: 'Register' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main class="page">
+  <% if (user) { %>
+    <div class="card">
+      <div class="pill-row">
+        <span class="tag">Signed in</span>
+        <span class="tag"><%= user.email %></span>
+        <span class="tag">Role: <%= user.role %></span>
+      </div>
+      <p class="muted">You are already logged in.</p>
+      <div class="pill-row">
+        <a class="btn" href="/dashboard">Go to dashboard</a>
+        <a class="btn ghost" href="/">Home</a>
+      </div>
+    </div>
+  <% } else { %>
+    <div class="card" style="max-width: 500px; margin: 0 auto;">
+      <h2>Register</h2>
+      <p class="muted">Create an account as tenant or agent.</p>
+      <form id="registerForm" method="post" action="/api/auth/register">
+        <label>Name</label>
+        <input name="name" required />
+        <label>Email</label>
+        <input name="email" type="email" required />
+        <label>Password</label>
+        <input name="password" type="password" required />
+        <label>Role</label>
+        <select name="role">
+          <option value="tenant">Tenant</option>
+          <option value="agent">Agent</option>
+        </select>
+        <button class="btn" type="submit">Register</button>
+        <div id="registerMsg" class="muted"></div>
+      </form>
+      <p class="muted" style="margin-top: 16px; text-align: center;">
+        Already have an account? <a href="/login">Login here</a>
+      </p>
+    </div>
+  <% } %>
+</main>
+<script>
+  async function postJson(url, data, target) {
+    target.textContent = '';
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      target.textContent = body.message || 'Something went wrong';
+      return null;
+    }
+    return body;
+  }
+
+  const registerForm = document.getElementById('registerForm');
+  const registerMsg = document.getElementById('registerMsg');
+  if (registerForm) {
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = Object.fromEntries(new FormData(registerForm).entries());
+      const result = await postJson('/api/auth/register', formData, registerMsg);
+      if (result) {
+        registerMsg.textContent = 'Registered successfully! Redirecting to login...';
+        registerMsg.style.color = '#10b981';
+        setTimeout(() => {
+          window.location = '/login';
+        }, 1500);
+      }
+    });
+  }
+</script>
+<%- include('partials/footer') %>

@@ -1,0 +1,72 @@
+<%- include('partials/head', { title: 'Login' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main class="page">
+  <% if (user) { %>
+    <div class="card">
+      <div class="pill-row">
+        <span class="tag">Signed in</span>
+        <span class="tag"><%= user.email %></span>
+        <span class="tag">Role: <%= user.role %></span>
+        <% if (user.role === 'agent') { %>
+          <span class="tag">Agent status: <%= user.agent_status || 'none' %></span>
+        <% } %>
+      </div>
+      <p class="muted">You are already logged in.</p>
+      <div class="pill-row">
+        <a class="btn" href="/dashboard">Go to dashboard</a>
+        <% if (user.role === 'admin') { %>
+          <a class="btn ghost" href="/admin">Admin</a>
+        <% } %>
+        <a class="btn ghost" href="/">Home</a>
+      </div>
+    </div>
+  <% } else { %>
+    <div class="card" style="max-width: 500px; margin: 0 auto;">
+      <h2>Login</h2>
+      <p class="muted">Sign in to access your dashboard.</p>
+      <form id="loginForm" method="post" action="/api/auth/login">
+        <label>Email</label>
+        <input name="email" type="email" required />
+        <label>Password</label>
+        <input name="password" type="password" required />
+        <button class="btn" type="submit">Login</button>
+        <div id="loginMsg" class="muted"></div>
+      </form>
+      <p class="muted" style="margin-top: 16px; text-align: center;">
+        Don't have an account? <a href="/register">Register here</a>
+      </p>
+    </div>
+  <% } %>
+</main>
+<script>
+  async function postJson(url, data, target) {
+    target.textContent = '';
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      target.textContent = body.message || 'Something went wrong';
+      return null;
+    }
+    return body;
+  }
+
+  const loginForm = document.getElementById('loginForm');
+  const loginMsg = document.getElementById('loginMsg');
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = Object.fromEntries(new FormData(loginForm).entries());
+      const result = await postJson('/api/auth/login', formData, loginMsg);
+      if (result) {
+        const role = (result.user && result.user.role) || '';
+        window.location = role === 'admin' ? '/admin' : '/dashboard';
+      }
+    });
+  }
+</script>
+<%- include('partials/footer') %>

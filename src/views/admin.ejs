@@ -1,0 +1,95 @@
+<%- include('partials/head', { title: 'Admin' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main class="grid" style="gap: 18px;">
+  <div class="card">
+    <div class="pill-row">
+      <span class="tag">Signed in as</span>
+      <span class="tag"><%= user ? user.email : '' %></span>
+      <span class="tag">Role: admin</span>
+    </div>
+    <h2>Admin Control Center</h2>
+    <p class="muted">Review agent verifications and oversee the platform.</p>
+  </div>
+
+  <div class="card">
+    <h3>Pending agent approvals</h3>
+    <p class="muted">Review national IDs and approve or reject agents.</p>
+    <div id="pendingAgents" class="grid grid-2"></div>
+    <div id="pendingMsg" class="muted"></div>
+  </div>
+
+  <div class="card">
+    <h3>Quick links</h3>
+    <div class="pill-row">
+      <a class="tag" href="/dashboard">User dashboard</a>
+      <a class="tag" href="/health">Health JSON</a>
+      <span class="tag">API base: /api</span>
+    </div>
+  </div>
+</main>
+<script>
+  async function postJson(url, data) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.message || 'Request failed');
+    return body;
+  }
+
+  async function loadPendingAgents() {
+    const container = document.getElementById('pendingAgents');
+    const msg = document.getElementById('pendingMsg');
+    if (!container) return;
+    container.innerHTML = '';
+    msg.textContent = 'Loading...';
+    try {
+      const res = await fetch('/api/admin/agents/pending', { credentials: 'include' });
+      const body = await res.json();
+      msg.textContent = '';
+      if (!body.agents || !body.agents.length) {
+        msg.textContent = 'No pending agents right now.';
+        return;
+      }
+      body.agents.forEach((agent) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="pill-row">
+            <span class="tag">${agent.email}</span>
+            <span class="tag">Status: ${agent.agent_status}</span>
+          </div>
+          <p class="muted">National ID: ${agent.agent_national_id || 'n/a'}</p>
+          <p class="muted">Document: ${agent.agent_document_url || 'n/a'}</p>
+          <p class="muted">Note: ${agent.agent_note || '—'}</p>
+          <div class="pill-row">
+            <button class="btn" data-approve="${agent.id}">Approve</button>
+            <button class="btn ghost" data-reject="${agent.id}">Reject</button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+      container.onclick = async (e) => {
+        const approveId = e.target.getAttribute('data-approve');
+        const rejectId = e.target.getAttribute('data-reject');
+        if (!approveId && !rejectId) return;
+        const id = approveId || rejectId;
+        const action = approveId ? 'approve' : 'reject';
+        try {
+          await postJson(`/api/admin/agents/${id}/${action}`, {});
+          loadPendingAgents();
+        } catch (err) {
+          msg.textContent = err.message;
+        }
+      };
+    } catch (err) {
+      msg.textContent = err.message || 'Failed to load pending agents';
+    }
+  }
+
+  loadPendingAgents();
+</script>
+<%- include('partials/footer') %>

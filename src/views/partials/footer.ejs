@@ -1,0 +1,15 @@
+<footer>
+  <div>Secure rental platform for Kathmandu Valley youth.</div>
+</footer>
+<script>
+  const logoutBtn = document.querySelector('[data-logout]');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+      window.location = '/';
+    });
+  }
+</script>
+</body>
+</html>

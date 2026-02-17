@@ -1,0 +1,21 @@
+<header>
+  <nav>
+    <div class="brand">
+      <span>Valley Rentals</span>
+      <span class="pill">Youth-focused · Secure</span>
+    </div>
+    <div class="links">
+      <a href="/">Home</a>
+      <a href="/rooms">Browse Rooms</a>
+      <a href="/agents">Find Agents</a>
+      <% if (user) { %>
+        <a href="/account">Account</a>
+        <a href="/dashboard">Dashboard</a>
+        <button class="ghost" data-logout>Logout</button>
+      <% } else { %>
+        <a href="/login">Login</a>
+        <a href="/register">Register</a>
+      <% } %>
+    </div>
+  </nav>
+</header>

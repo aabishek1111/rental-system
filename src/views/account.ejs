@@ -1,0 +1,25 @@
+<%- include('partials/head', { title: 'Account' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main class="grid" style="gap: 18px;">
+  <div class="card">
+    <div class="pill-row">
+      <span class="tag">Signed in</span>
+      <span class="tag"><%= user ? user.email : '' %></span>
+      <span class="tag">Role: <%= user ? user.role : '' %></span>
+    </div>
+    <h2>Your account</h2>
+    <p class="muted">You are logged in. Use the links below to continue.</p>
+    <div class="pill-row">
+      <a class="btn" href="/dashboard">Go to dashboard</a>
+      <% if (user && user.role === 'admin') { %>
+        <a class="btn ghost" href="/admin">Admin</a>
+      <% } %>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Session</h3>
+    <p class="muted">Token-based session via HTTP-only cookie. Logout clears it.</p>
+    <button class="btn ghost" data-logout>Logout</button>
+  </div>
+</main>
+<%- include('partials/footer') %>

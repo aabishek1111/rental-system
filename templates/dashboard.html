@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Dashboard</h2>
+<div class="pill-row">
+  <span class="pill">{{ current_user.email }}</span>
+  <span class="pill">Role: {{ current_user.role }}</span>
+  {% if current_user.role == 'agent' %}<span class="pill">Agent status: {{ current_user.agent_status }}</span>{% endif %}
+</div>
+
+<div class="grid" style="gap: 18px;">
+  {% if current_user.role == 'agent' %}
+  <div class="card">
+    <h3>Agent verification</h3>
+    <p class="muted">Submit ID for admin approval.</p>
+    <form id="verifyForm" enctype="multipart/form-data">
+      <label>National ID</label>
+      <input name="national_id" required />
+      <label>Upload Documents (ID, License, or Certificate)</label>
+      <input type="file" name="documents" accept="image/*,.pdf" multiple required />
+      <div style="margin-top: 4px; font-size: 12px; color: #666;">
+        You can select multiple files. Accepted formats: Images (JPG, PNG) or PDF
+      </div>
+      <div id="selectedFilesPreview" style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px;"></div>
+      <label>Note</label>
+      <input name="note" />
+      <button class="btn" type="submit">Submit</button>
+      <div id="verifyMsg" class="muted"></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Create property</h3>
+    <form id="propertyForm">
+      <label>Name</label>
+      <input name="name" required />
+      <label>Location</label>
+      <input name="location" />
+      <label>Description</label>
+      <input name="description" />
+      <button class="btn" type="submit">Create</button>
+      <div id="propertyMsg" class="muted"></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Add room to property</h3>
+    <form id="roomForm" enctype="multipart/form-data">
+      <label>Property</label>
+      <select name="property_id" id="propertySelect" required style="padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+        <option value="">-- Select a property --</option>
+      </select>
+      <button type="button" class="btn ghost" id="refreshProperties" style="margin-top: 4px; padding: 4px 8px; font-size: 12px;">Refresh</button>
+      <label>Room name</label>
+      <input name="name" required />
+      <label>Rent (monthly)</label>
+      <input name="rent" type="number" required />
+      <label>Room type</label>
+      <input name="room_type" placeholder="single/double/studio" />
+      <label>Upload room photos</label>
+      <input type="file" name="photos" id="photoInput" accept="image/*" multiple />
+      <small class="muted">Upload one or more images (JPG, PNG, etc)</small>
+      <div id="photoPreviewContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-top: 12px;"></div>
+      <label>Amenities (comma-separated)</label>
+      <input name="amenities" placeholder="WiFi, AC, Kitchen" />
+      <label>Water schedule</label>
+      <input name="water_schedule" placeholder="Morning 6-9, Evening 6-9" />
+      <label>Electricity schedule</label>
+      <input name="electricity_schedule" placeholder="24/7 or load-shedding times" />
+      <label>Campus proximity</label>
+      <input name="campus_proximity" placeholder="5 min to TU, 10 min to KU" />
+      <label>Availability note</label>
+      <input name="availability_note" />
+      <button class="btn" type="submit">Add room</button>
+      <div id="roomMsg" class="muted"></div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h3>Search rooms</h3>
+    <form id="searchForm">
+      <label>Location</label><input name="location" />
+      <label>Min rent</label><input name="min_rent" type="number" />
+      <label>Max rent</label><input name="max_rent" type="number" />
+      <label>Room type</label><input name="room_type" />
+      <label>Amenity</label><input name="amenity" />
+      <label>Campus proximity</label><input name="campus" />
+      <button class="btn" type="submit">Search</button>
+    </form>
+    <div id="searchResults" class="muted" style="margin-top: 12px;"></div>
+  </div>
+
+  <div class="card">
+    <h3>Favorites & saved searches</h3>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px;">
+      <button class="btn" id="loadFavorites">Load favorites</button>
+      <button class="btn ghost" id="loadSaved">Load saved searches</button>
+    </div>
+    <div id="favContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+    <div id="favMsg" class="muted"></div>
+    <hr style="margin: 16px 0; border: none; border-top: 1px solid #e2e8f0;" />
+    <h4>Saved searches</h4>
+    <div id="savedResults" class="muted" style="margin-top: 8px; max-height: 300px; overflow-y: auto;"></div>
+  </div>
+
+  <div class="card">
+    <h3>{% if current_user.role == 'agent' %}My Listings{% else %}Agent Listings{% endif %}</h3>
+    {% if current_user.role == 'agent' %}
+    <p class="muted">View and manage all your property listings.</p>
+    <button class="btn" id="loadAgentListings">Load my listings</button>
+    {% else %}
+    <p class="muted">View all available agent listings on the listings page.</p>
+    <a class="btn ghost" href="/listings">Browse listings</a>
+    {% endif %}
+    <div id="agentListingsContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 16px;"></div>
+    <div id="agentListingsMsg" class="muted" style="margin-top: 12px;"></div>
+  </div>
+
+  <div class="card">
+    <h3>Reservations</h3>
+    <form id="reservationForm">
+      <label>Room ID</label><input name="room_id" type="number" required />
+      <label>Start date</label><input name="start_date" type="date" required />
+      <label>End date</label><input name="end_date" type="date" required />
+      <label>Total amount</label><input name="total_amount" type="number" step="0.01" />
+      <label>Deposit amount</label><input name="deposit_amount" type="number" step="0.01" />
+      <label>Agreement text</label><textarea name="agreement_text" rows="3"></textarea>
+      <button class="btn" type="submit">Book</button>
+      <div id="reservationMsg" class="muted"></div>
+    </form>
+    <button class="btn ghost" id="loadReservations">Load my reservations</button>
+    <div id="reservationResults" class="muted"></div>
+  </div>
+</div>
+{% endblock %}

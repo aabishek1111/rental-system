@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Available Listings</h2>
+<p class="muted">Browse verified rooms and properties.</p>
+
+<div class="card" style="margin-bottom: 16px;">
+  <h3>Search filters</h3>
+  <form id="filterForm" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+    <div><label>Location</label><input name="location" placeholder="Kathmandu" /></div>
+    <div><label>Min rent</label><input name="min_rent" type="number" /></div>
+    <div><label>Max rent</label><input name="max_rent" type="number" /></div>
+    <div><label>Room type</label><input name="room_type" placeholder="single/double" /></div>
+    <div><label>Amenity</label><input name="amenity" placeholder="WiFi, AC" /></div>
+    <div><label>Campus</label><input name="campus" placeholder="TU, KU" /></div>
+    <div style="grid-column: span 2;"><button class="btn" type="submit">Search</button></div>
+  </form>
+</div>
+
+<div id="listingsContainer" class="grid" style="gap: 16px;"></div>
+<div id="listingsMsg" class="muted" style="margin-top: 12px;"></div>
+
+<script>
+async function loadListings(params = {}) {
+  const listingsContainer = document.getElementById('listingsContainer');
+  const listingsMsg = document.getElementById('listingsMsg');
+  listingsMsg.textContent = 'Loading...';
+  listingsContainer.innerHTML = '';
+  try {
+    const query = new URLSearchParams(params).toString();
+    const res = await fetch('/api/search/rooms?' + query, { credentials: 'include' });
+    const body = await res.json();
+    listingsMsg.textContent = '';
+    if (!body.rooms || !body.rooms.length) {
+      listingsMsg.textContent = 'No rooms found. Try different filters.';
+      return;
+    }
+    body.rooms.forEach(room => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const photos = (room.photos || []).slice(0, 1).map(p => `<img src="${p}" onerror="this.src='https://via.placeholder.com/400x200?text=Image+Not+Available'" style="width:100%; max-height:200px; object-fit:cover; border-radius:8px; margin-bottom:8px;" />`).join('');
+      card.innerHTML = `
+        ${photos}
+        <h3>${room.name}</h3>
+        <p class="muted">${room.property_name || ''} · ${room.location || ''}</p>
+        <div class="pill-row">
+          <span class="pill">Rs ${room.rent}/mo</span>
+          <span class="pill">${room.room_type || 'room'}</span>
+          <span class="pill">${room.status}</span>
+        </div>
+        <p class="muted" style="font-size:12px; margin-top:8px;">${room.availability_note || ''}</p>
+        <p class="muted" style="font-size:12px;">Water: ${room.water_schedule || 'n/a'}</p>
+        <p class="muted" style="font-size:12px;">Electricity: ${room.electricity_schedule || 'n/a'}</p>
+        <p class="muted" style="font-size:12px;">Campus: ${room.campus_proximity || 'n/a'}</p>
+        <hr style="margin: 8px 0; border:none; border-top:1px solid #e2e8f0;" />
+        <p class="muted" style="font-size:12px;"><strong>Agent:</strong> ${room.agent_name || 'N/A'}</p>
+        <p class="muted" style="font-size:12px;"><strong>Agent ID:</strong> ${room.owner_id || 'N/A'}</p>
+        <p class="muted" style="font-size:12px;"><strong>Email:</strong> ${room.agent_email || 'N/A'}</p>
+        <div class="actions" style="margin-top:8px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+          <button class="btn ghost" data-favorite="${room.id}">❤ Favorite</button>
+          <button class="btn" data-view="${room.id}">View details</button>
+          {% if current_user %}
+          <button class="btn" data-book="${room.id}">Book now</button>
+          {% endif %}
+        </div>
+      `;
+      listingsContainer.appendChild(card);
+    });
+  } catch (err) {
+    listingsMsg.textContent = err.message;
+  }
+}
+
+const filterForm = document.getElementById('filterForm');
+filterForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const params = Object.fromEntries(new FormData(filterForm).entries());
+  loadListings(params);
+});
+
+loadListings();
+
+document.getElementById('listingsContainer').addEventListener('click', async (e) => {
+  const favId = e.target.getAttribute('data-favorite');
+  const bookId = e.target.getAttribute('data-book');
+  const viewId = e.target.getAttribute('data-view');
+  if (favId) {
+    try {
+      const res = await fetch(`/api/rooms/${favId}/favorite`, { method: 'POST', credentials: 'include' });
+      if (res.ok) {
+        alert('Added to favorites');
+      } else if (res.status === 401) {
+        alert('Please log in first');
+        window.location = '/login';
+      } else {
+        alert('Failed to add favorite');
+      }
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  }
+  if (viewId) {
+    window.location.href = `/listing/${viewId}`;
+  }
+  if (bookId) {
+    try {
+      const res = await fetch('/api/booking/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ room_id: bookId })
+      });
+      const contentType = res.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        const body = await res.json();
+        if (res.ok) {
+          alert('Chat started with agent! Check your dashboard messages.');
+          window.location = '/dashboard';
+        } else {
+          alert(body.message || 'Failed to start chat');
+        }
+      } else {
+        const text = await res.text();
+        if (text.includes('<!doctype') || text.includes('<html')) {
+          alert('Please log in first');
+          window.location = '/login';
+        } else {
+          alert('Server error: ' + res.status);
+        }
+      }
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  }
+});
+</script>
+{% endblock %}

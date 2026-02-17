@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+{% if current_user %}
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+  <div class="pill-row">
+    <span class="pill">Signed in</span>
+    <span class="pill">{{ current_user.email }}</span>
+    <span class="pill">Role: {{ current_user.role }}</span>
+    {% if current_user.role == 'agent' %}
+      <span class="pill">Agent status: {{ current_user.agent_status }}</span>
+    {% endif %}
+  </div>
+  <p class="muted">You are already logged in.</p>
+  <div class="actions">
+    <a class="btn" href="/dashboard">Go to dashboard</a>
+    {% if current_user.role == 'admin' %}
+      <a class="btn ghost" href="/admin">Admin</a>
+    {% endif %}
+    <a class="btn ghost" href="/">Home</a>
+  </div>
+</div>
+{% else %}
+<div class="card" style="max-width: 500px; margin: 0 auto;">
+  <h2>Login</h2>
+  <p class="muted">Sign in to access your dashboard.</p>
+  <form id="loginForm">
+    <label>Email</label>
+    <input name="email" type="email" required />
+    <label>Password</label>
+    <input name="password" type="password" required />
+    <label>MFA code (if enabled)</label>
+    <input name="mfa_code" placeholder="123456" />
+    <button class="btn" type="submit">Login</button>
+    <div id="loginMsg" class="muted"></div>
+  </form>
+  <p class="muted" style="margin-top: 16px; text-align: center;">
+    Don't have an account? <a href="/register" style="color: #667eea; font-weight: 600;">Register here</a>
+  </p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,321 @@
+<%- include('partials/head', { title: 'Dashboard' }) %>
+<%- include('partials/nav', { user: user }) %>
+<main class="grid" style="gap: 18px;">
+  <div class="card">
+    <div class="pill-row">
+      <span class="tag">Signed in as</span>
+      <span class="tag"><%= user ? user.email : '' %></span>
+      <span class="tag">Role: <%= role %></span>
+      <% if (role === 'agent') { %><span class="tag" data-agent-status>Agent status: <%= agent_status %></span><% } %>
+    </div>
+    <h2>Welcome back<% if (user && user.name) { %>, <%= user.name %><% } %>.</h2>
+    <p class="muted">Use the links below to navigate. Listings and booking actions reuse the existing API routes.</p>
+  </div>
+
+  <div class="grid grid-2">
+    <% actions.forEach(a => { %>
+      <div class="card">
+        <h3><%= a.title %></h3>
+        <p class="muted"><%= a.detail %></p>
+        <div class="pill-row">
+          <span class="tag">Secure</span>
+          <span class="tag">RBAC</span>
+          <span class="tag">MFA-ready</span>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+
+  <% if (role === 'agent') { %>
+    <div class="card">
+      <h3>Agent verification</h3>
+      <p class="muted">Submit national ID for admin review. Listings stay blocked until verified.</p>
+      <div class="pill-row">
+        <span class="tag" data-agent-status>Current: <%= agent_status %></span>
+      </div>
+      <form id="verifyForm">
+        <label>National ID</label>
+        <input name="national_id" required />
+        <label>Document URL (image/PDF)</label>
+        <input name="document_url" placeholder="https://..." />
+        <label>Note</label>
+        <input name="note" placeholder="Any extra context" />
+        <button class="btn" type="submit">Submit verification</button>
+        <div id="verifyMsg" class="muted"></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Messages from Clients</h3>
+      <p class="muted">View and respond to tenant inquiries.</p>
+      <div id="conversationsMsg" class="muted">Loading...</div>
+      <div id="conversationsContainer" style="display: grid; gap: 12px; margin-top: 12px;"></div>
+    </div>
+
+    <div class="card">
+      <h3>Your listings</h3>
+      <p class="muted">View and manage all your active listings.</p>
+      <div id="myListingsMsg" class="muted">Loading...</div>
+      <div id="myListingsContainer" style="display: grid; gap: 12px;"></div>
+    </div>
+  <% } %>
+
+  <% if (role === 'admin') { %>
+    <div class="card">
+      <h3>Admin has moved</h3>
+      <p class="muted">Use the dedicated admin page for approvals and monitoring.</p>
+      <a class="btn" href="/admin">Go to admin</a>
+    </div>
+  <% } %>
+
+  <% if (role === 'tenant') { %>
+    <div class="card">
+      <h3>Your Messages</h3>
+      <p class="muted">View conversations with agents.</p>
+      <div id="conversationsMsg" class="muted">Loading...</div>
+      <div id="conversationsContainer" style="display: grid; gap: 12px; margin-top: 12px;"></div>
+    </div>
+  <% } %>
+
+  <div class="card">
+    <h3>Quick links</h3>
+    <div class="pill-row">
+      <a class="tag" href="/login">Auth</a>
+      <a class="tag" href="/health">Health JSON</a>
+      <span class="tag">API base: /api</span>
+    </div>
+    <p class="muted">Next steps: wire booking/search UI, enable MFA, and surface audit logs.</p>
+  </div>
+</main>
+<script>
+  async function postJson(url, data) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.message || 'Request failed');
+    return body;
+  }
+
+  const verifyForm = document.getElementById('verifyForm');
+  const verifyMsg = document.getElementById('verifyMsg');
+  const statusTags = document.querySelectorAll('[data-agent-status]');
+  if (verifyForm) {
+    verifyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      verifyMsg.textContent = '';
+      const data = Object.fromEntries(new FormData(verifyForm).entries());
+      try {
+        await postJson('/api/agent/verification', data);
+        verifyMsg.textContent = 'Submitted. Awaiting admin approval.';
+        statusTags.forEach(t => t.textContent = 'Agent status: pending');
+      } catch (err) {
+        verifyMsg.textContent = err.message;
+      }
+    });
+  }
+
+  const myListingsContainer = document.getElementById('myListingsContainer');
+  const myListingsMsg = document.getElementById('myListingsMsg');
+  if (myListingsContainer) {
+    async function loadMyListings() {
+      myListingsMsg.textContent = 'Loading...';
+      myListingsContainer.innerHTML = '';
+      try {
+        const res = await fetch('/api/my-listings', { credentials: 'include' });
+        if (!res.ok) {
+          if (res.status === 403) {
+            myListingsMsg.textContent = 'Agent must be verified before viewing listings';
+            return;
+          }
+          throw new Error('Failed to load listings');
+        }
+        const body = await res.json();
+        myListingsMsg.textContent = '';
+        
+        if (!body.listings || body.listings.length === 0) {
+          myListingsMsg.textContent = 'No listings yet. Create one to get started.';
+          return;
+        }
+
+        body.listings.forEach(listing => {
+          const listingCard = document.createElement('div');
+          listingCard.className = 'card';
+          const photos = (listing.photos || []).slice(0, 1).map(p => `<img src="${p}" onerror="this.src='https://via.placeholder.com/400x200?text=Image+Not+Available'" style="width:100%; max-height:200px; object-fit:cover; border-radius:8px; margin-bottom:8px;" />`).join('');
+          listingCard.innerHTML = `
+            ${photos}
+            <h4>${listing.name}</h4>
+            <p class="muted">${listing.property_name || ''} · ${listing.location || ''}</p>
+            <div class="pill-row">
+              <span class="pill">Rs ${listing.rent}/mo</span>
+              <span class="pill">${listing.room_type || 'room'}</span>
+              <span class="pill">${listing.status}</span>
+            </div>
+            <p class="muted" style="font-size:12px; margin-top:8px;">Campus: ${listing.campus_proximity || 'n/a'}</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top:8px;">
+              <button class="btn" onclick="editListing(${listing.id})">Edit</button>
+              <button class="btn" style="background:#ff4444; border-color:#ff4444;" onclick="deleteListing(${listing.id})">Delete</button>
+            </div>
+          `;
+          myListingsContainer.appendChild(listingCard);
+        });
+      } catch (err) {
+        myListingsMsg.textContent = err.message;
+      }
+    }
+
+    window.deleteListing = async function(listingId) {
+      if (!confirm('Are you sure you want to delete this listing?')) return;
+      try {
+        const res = await fetch(`/api/rooms/${listingId}`, { 
+          method: 'DELETE',
+          credentials: 'include'
+        });
+        if (!res.ok) {
+          const body = await res.json();
+          throw new Error(body.message || 'Failed to delete');
+        }
+        alert('Listing deleted successfully');
+        loadMyListings();
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    };
+
+    window.editListing = function(listingId) {
+      alert('Edit feature coming soon');
+    };
+
+    loadMyListings();
+  }
+
+  // Admin-specific actions moved to /admin.
+
+  // Load conversations for agents and tenants
+  const conversationsContainer = document.getElementById('conversationsContainer');
+  const conversationsMsg = document.getElementById('conversationsMsg');
+  if (conversationsContainer) {
+    async function loadConversations() {
+      conversationsMsg.textContent = 'Loading...';
+      conversationsContainer.innerHTML = '';
+      try {
+        const res = await fetch('/api/messages/conversations', { credentials: 'include' });
+        if (!res.ok) {
+          throw new Error('Failed to load conversations');
+        }
+        const body = await res.json();
+        conversationsMsg.textContent = '';
+        
+        if (!body.conversations || body.conversations.length === 0) {
+          conversationsMsg.textContent = 'No conversations yet.';
+          return;
+        }
+
+        body.conversations.forEach(convo => {
+          const convoCard = document.createElement('div');
+          convoCard.className = 'card';
+          convoCard.style.cursor = 'pointer';
+          convoCard.innerHTML = `
+            <h4>${convo.subject || 'Conversation'}</h4>
+            <div class="pill-row">
+              <span class="tag">Agent: ${convo.agent_name}</span>
+              <span class="tag">Tenant: ${convo.tenant_name}</span>
+            </div>
+            <p class="muted" style="font-size:12px; margin-top:8px;">Last message: ${new Date(convo.last_message_at).toLocaleString()}</p>
+            <button class="btn" style="margin-top:8px;" onclick="viewMessages(${convo.id}, event)">View Messages</button>
+          `;
+          conversationsContainer.appendChild(convoCard);
+        });
+      } catch (err) {
+        conversationsMsg.textContent = err.message;
+      }
+    }
+
+    window.viewMessages = async function(conversationId, event) {
+      if (event) event.stopPropagation();
+      try {
+        const res = await fetch(`/api/messages/conversations/${conversationId}/messages`, { 
+          credentials: 'include' 
+        });
+        if (!res.ok) {
+          throw new Error('Failed to load messages');
+        }
+        const body = await res.json();
+        
+        let messagesHtml = '<div style="max-height: 400px; overflow-y: auto; margin-top: 12px;">';
+        if (!body.messages || body.messages.length === 0) {
+          messagesHtml += '<p class="muted">No messages yet.</p>';
+        } else {
+          body.messages.forEach(msg => {
+            messagesHtml += `
+              <div style="padding: 12px; background: rgba(255,255,255,0.5); border-radius: 8px; margin-bottom: 8px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                  <strong>${msg.sender_name}</strong>
+                  <span class="muted" style="font-size:12px;">${new Date(msg.created_at).toLocaleString()}</span>
+                </div>
+                <p style="margin: 0;">${msg.body}</p>
+              </div>
+            `;
+          });
+        }
+        messagesHtml += '</div>';
+        messagesHtml += `
+          <form id="replyForm${conversationId}" style="margin-top: 12px;">
+            <label>Send a message</label>
+            <textarea name="body" required rows="3" style="resize: vertical;"></textarea>
+            <button class="btn" type="submit">Send</button>
+            <div id="replyMsg${conversationId}" class="muted"></div>
+          </form>
+        `;
+        
+        const modal = document.createElement('div');
+        modal.style.cssText = 'position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 10000; padding: 20px;';
+        modal.innerHTML = `
+          <div class="card" style="max-width: 700px; width: 100%; max-height: 90vh; overflow-y: auto; position: relative;">
+            <button onclick="this.closest('[style*=fixed]').remove()" style="position: absolute; top: 12px; right: 12px; background: #ff4444; color: white; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 600;">Close</button>
+            <h3>Conversation Messages</h3>
+            ${messagesHtml}
+          </div>
+        `;
+        document.body.appendChild(modal);
+        
+        const replyForm = document.getElementById(`replyForm${conversationId}`);
+        const replyMsg = document.getElementById(`replyMsg${conversationId}`);
+        replyForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const formData = Object.fromEntries(new FormData(replyForm).entries());
+          try {
+            const sendRes = await fetch(`/api/messages/conversations/${conversationId}/messages`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify(formData)
+            });
+            if (!sendRes.ok) {
+              const errorBody = await sendRes.json();
+              throw new Error(errorBody.message || 'Failed to send message');
+            }
+            replyMsg.textContent = 'Message sent!';
+            replyMsg.style.color = '#10b981';
+            replyForm.reset();
+            setTimeout(() => {
+              modal.remove();
+              loadConversations();
+            }, 1000);
+          } catch (err) {
+            replyMsg.textContent = err.message;
+            replyMsg.style.color = '#ff4444';
+          }
+        });
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    };
+
+    loadConversations();
+  }
+</script>
+<%- include('partials/footer') %>

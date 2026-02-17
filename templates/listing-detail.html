@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block content %}
+<div style="max-width: 1200px; margin: 0 auto;">
+  <a href="javascript:history.back()" class="btn ghost" style="margin-bottom: 16px;">← Back</a>
+  
+  <div class="grid grid-2" style="gap: 24px;">
+    <!-- Images Section -->
+    <div>
+      <div id="mainImage" style="width:100%; height:400px; background:#f0f0f0; border-radius:12px; margin-bottom:16px; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+        <div style="color:#999;">Loading image...</div>
+      </div>
+      <div id="thumbnailsContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px;"></div>
+    </div>
+
+    <!-- Details Section -->
+    <div>
+      <h2 id="roomName">Loading...</h2>
+      <div class="pill-row" style="margin-bottom: 16px;">
+        <span class="pill" id="roomStatus">available</span>
+        <span class="pill" id="roomType">room</span>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <h3 style="margin-top: 0;">Rs <span id="roomRent">0</span>/month</h3>
+        <p class="muted" id="propertyInfo">Property: Loading...</p>
+        <p class="muted" id="locationInfo">Location: Loading...</p>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <h3>Details</h3>
+        <div id="roomDetailsContainer" style="display: grid; gap: 12px;"></div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <h3>Amenities</h3>
+        <div id="amenitiesContainer" class="pill-row" style="flex-wrap: wrap;"></div>
+      </div>
+
+      <div class="card">
+        <h3>Actions</h3>
+        <div style="display: grid; gap: 8px;">
+          <button class="btn" id="favoriteBtn" onclick="toggleFavorite()">❤ Add to Favorites</button>
+          <button class="btn ghost" id="bookBtn" onclick="bookRoom()">📅 Make Reservation</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let currentRoomId = window.location.pathname.split('/').pop();
+  let isFavorited = false;
+
+  async function loadListingDetail() {
+    if (!currentRoomId || isNaN(currentRoomId)) {
+      alert('Room ID not found');
+      window.history.back();
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/rooms/${currentRoomId}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Room not found');
+      const data = await res.json();
+      const room = data.room;
+
+      // Set title
+      document.getElementById('roomName').textContent = room.name;
+      document.getElementById('roomRent').textContent = room.rent;
+      document.getElementById('roomStatus').textContent = room.status;
+      document.getElementById('roomType').textContent = room.room_type || 'room';
+      document.getElementById('propertyInfo').textContent = `Property: ${room.property_name || 'N/A'}`;
+      document.getElementById('locationInfo').textContent = `Location: ${room.location || 'N/A'}`;
+
+      // Load images
+      let photos = [];
+      try {
+        if (room.photos && typeof room.photos === 'string') {
+          photos = JSON.parse(room.photos);
+        }
+      } catch (e) {}
+
+      const mainImage = document.getElementById('mainImage');
+      const thumbnailsContainer = document.getElementById('thumbnailsContainer');
+
+      if (photos.length > 0) {
+        // Main image
+        const mainImg = document.createElement('img');
+        mainImg.src = photos[0];
+        mainImg.style.cssText = 'width:100%; height:100%; object-fit:cover; border-radius:12px;';
+        mainImg.id = 'mainImg';
+        mainImage.innerHTML = '';
+        mainImage.appendChild(mainImg);
+
+        // Thumbnails
+        photos.forEach((photo, index) => {
+          const thumb = document.createElement('img');
+          thumb.src = photo;
+          thumb.style.cssText = 'width:100%; height:100%; object-fit:cover; border-radius:8px; cursor:pointer; border:2px solid transparent; transition:all 0.3s;';
+          if (index === 0) thumb.style.borderColor = '#2196F3';
+          thumb.onclick = () => {
+            document.getElementById('mainImg').src = photo;
+            document.querySelectorAll('#thumbnailsContainer img').forEach(t => t.style.borderColor = 'transparent');
+            thumb.style.borderColor = '#2196F3';
+          };
+          thumbnailsContainer.appendChild(thumb);
+        });
+      } else {
+        mainImage.innerHTML = '<div style="color:#999;">No images available</div>';
+      }
+
+      // Room details
+      const detailsContainer = document.getElementById('roomDetailsContainer');
+      const details = [
+        { label: 'Campus proximity', value: room.campus_proximity || 'N/A' },
+        { label: 'Water schedule', value: room.water_schedule || 'N/A' },
+        { label: 'Electricity schedule', value: room.electricity_schedule || 'N/A' },
+        { label: 'Availability', value: room.availability_note || 'N/A' }
+      ];
+      details.forEach(detail => {
+        if (detail.value && detail.value !== 'N/A') {
+          const div = document.createElement('div');
+          div.innerHTML = `<strong>${detail.label}:</strong> <span class="muted">${detail.value}</span>`;
+          detailsContainer.appendChild(div);
+        }
+      });
+
+      // Amenities
+      let amenities = [];
+      try {
+        if (room.amenities && typeof room.amenities === 'string') {
+          amenities = JSON.parse(room.amenities);
+        }
+      } catch (e) {}
+
+      const amenitiesContainer = document.getElementById('amenitiesContainer');
+      if (amenities.length > 0) {
+        amenities.forEach(amenity => {
+          const pill = document.createElement('span');
+          pill.className = 'pill';
+          pill.textContent = amenity;
+          amenitiesContainer.appendChild(pill);
+        });
+      } else {
+        amenitiesContainer.innerHTML = '<p class="muted">No amenities listed</p>';
+      }
+
+      // Check if favorited
+      checkFavoriteStatus();
+
+    } catch (err) {
+      alert('Error loading room: ' + err.message);
+    }
+  }
+
+  async function checkFavoriteStatus() {
+    try {
+      const res = await fetch(`/api/favorites`, { credentials: 'include' });
+      const data = await res.json();
+      const favorites = data.favorites || [];
+      isFavorited = favorites.some(f => f.id === parseInt(currentRoomId));
+      updateFavoriteBtn();
+    } catch (e) {}
+  }
+
+  function updateFavoriteBtn() {
+    const btn = document.getElementById('favoriteBtn');
+    btn.textContent = isFavorited ? '❤ Remove from Favorites' : '❤ Add to Favorites';
+    btn.style.background = isFavorited ? '#ff4444' : '';
+    btn.style.borderColor = isFavorited ? '#ff4444' : '';
+  }
+
+  async function toggleFavorite() {
+    try {
+      if (isFavorited) {
+        await fetch(`/api/rooms/${currentRoomId}/favorite`, { method: 'DELETE', credentials: 'include' });
+      } else {
+        await fetch(`/api/rooms/${currentRoomId}/favorite`, { method: 'POST', credentials: 'include' });
+      }
+      isFavorited = !isFavorited;
+      updateFavoriteBtn();
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  }
+
+  function bookRoom() {
+    alert('Booking feature - redirecting to reservations...');
+    document.getElementById('reservationForm').scrollIntoView({ behavior: 'smooth' });
+    document.querySelector('input[name="room_id"]').value = currentRoomId;
+  }
+
+  loadListingDetail();
+</script>
+{% endblock %}

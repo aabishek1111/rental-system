@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Admin Panel</h2>
+
+<div class="card">
+  <h3>Agent Verifications</h3>
+  <p class="muted">Approve or reject pending agent applications.</p>
+  <button class="btn" id="loadPending" onclick="loadPendingAgents()">Load pending agents</button>
+  <div id="pendingMsg" class="muted" style="margin-top: 12px;"></div>
+  <div id="pendingAgents" style="display: grid; gap: 16px; margin-top: 16px;"></div>
+</div>
+
+<script>
+async function loadPendingAgents() {
+  const pendingMsg = document.getElementById('pendingMsg');
+  const pendingAgents = document.getElementById('pendingAgents');
+  
+  pendingMsg.textContent = 'Loading...';
+  pendingAgents.innerHTML = '';
+  
+  try {
+    const res = await fetch('/api/admin/pending-agents', { credentials: 'include' });
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new Error(`Failed to load agents (${res.status}): ${errorText}`);
+    }
+    const body = await res.json();
+    
+    pendingMsg.textContent = '';
+    const agents = body.agents || [];
+    
+    if (agents.length === 0) {
+      pendingMsg.textContent = 'No pending agent verifications.';
+      return;
+    }
+
+    agents.forEach(agent => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      
+      // Parse document URLs (can be JSON array or single URL)
+      let docUrls = [];
+      if (agent.document_url) {
+        try {
+          docUrls = JSON.parse(agent.document_url);
+        } catch (e) {
+          // If not JSON, treat as single URL
+          docUrls = [agent.document_url];
+        }
+      }
+      
+      // Generate document preview HTML
+      let documentsHTML = '';
+      if (docUrls.length > 0) {
+        documentsHTML = `
+          <div style="margin-bottom: 12px;">
+            <p style="margin: 0 0 8px 0;"><strong>Documents (${docUrls.length}):</strong></p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px;">
+              ${docUrls.map((url, index) => {
+                const isPDF = url.toLowerCase().endsWith('.pdf');
+                if (isPDF) {
+                  return `
+                    <a href="${url}" target="_blank" style="text-decoration: none;">
+                      <div style="
+                        border: 2px solid #e2e8f0;
+                        border-radius: 8px;
+                        padding: 12px;
+                        text-align: center;
+                        background: #f8f9fa;
+                        transition: all 0.2s;
+                        cursor: pointer;
+                      " onmouseover="this.style.borderColor='#667eea'" onmouseout="this.style.borderColor='#e2e8f0'">
+                        <div style="font-size: 32px; margin-bottom: 4px;">📄</div>
+                        <p style="margin: 0; font-size: 11px; color: #666;">PDF ${index + 1}</p>
+                      </div>
+                    </a>
+                  `;
+                } else {
+                  return `
+                    <a href="${url}" target="_blank" style="text-decoration: none;">
+                      <div style="
+                        border: 2px solid #e2e8f0;
+                        border-radius: 8px;
+                        overflow: hidden;
+                        transition: all 0.2s;
+                        cursor: pointer;
+                      " onmouseover="this.style.borderColor='#667eea'; this.style.transform='scale(1.05)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.transform='scale(1)'">
+                        <img src="${url}" alt="Document ${index + 1}" style="
+                          width: 100%;
+                          height: 120px;
+                          object-fit: cover;
+                          display: block;
+                        " onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        <div style="
+                          display: none;
+                          width: 100%;
+                          height: 120px;
+                          align-items: center;
+                          justify-content: center;
+                          background: #f8f9fa;
+                          font-size: 32px;
+                        ">🖼️</div>
+                      </div>
+                    </a>
+                  `;
+                }
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+      
+      card.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
+          <div>
+            <h4 style="margin: 0 0 4px 0;">${agent.name || 'Unknown'}</h4>
+            <p class="muted" style="margin: 0; font-size: 12px;">${agent.email}</p>
+          </div>
+          <span class="pill" style="background:#FFA500; color:#fff;">Pending</span>
+        </div>
+        <hr style="margin: 12px 0; border: none; border-top: 1px solid #e2e8f0;">
+        <div style="margin-bottom: 12px;">
+          <p style="margin: 0 0 4px 0;"><strong>National ID:</strong></p>
+          <p class="muted" style="margin: 0; font-size: 12px;">${agent.national_id || 'Not provided'}</p>
+        </div>
+        ${documentsHTML}
+        ${agent.verification_note ? `<div style="margin-bottom: 12px;">
+          <p style="margin: 0 0 4px 0;"><strong>Note:</strong></p>
+          <p class="muted" style="margin: 0; font-size: 12px;">${agent.verification_note}</p>
+        </div>` : ''}
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px;">
+          <button class="btn" style="background:#4CAF50; border-color:#4CAF50;" onclick="reviewAgent(${agent.id}, 'approve')">✓ Approve</button>
+          <button class="btn" style="background:#f44336; border-color:#f44336;" onclick="reviewAgent(${agent.id}, 'reject')">✕ Reject</button>
+        </div>
+      `;
+      pendingAgents.appendChild(card);
+    });
+  } catch (err) {
+    pendingMsg.textContent = 'Error: ' + err.message;
+  }
+}
+
+async function reviewAgent(agentId, action) {
+  if (!confirm(`Are you sure you want to ${action} this agent?`)) return;
+  
+  const pendingMsg = document.getElementById('pendingMsg');
+  
+  try {
+    const res = await fetch(`/api/admin/agents/${agentId}/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({})
+    });
+    
+    if (!res.ok) throw new Error('Failed to update agent status');
+    alert(`Agent ${action}ed successfully`);
+    loadPendingAgents();
+  } catch (err) {
+    pendingMsg.textContent = 'Error: ' + err.message;
+  }
+}
+</script>
+{% endblock %}
